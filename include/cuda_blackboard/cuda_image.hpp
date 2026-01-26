@@ -8,8 +8,6 @@
 
 #include <memory>
 
-#include <mutex>
-
 namespace cuda_blackboard
 {
 
@@ -35,29 +33,16 @@ public:
     std::unique_ptr<CudaImage const, Deleter>;
   using ConstUniquePtr = ConstUniquePtrWithDeleter<>;
  
-  CudaImage();
+  CudaImage() = default;
   CudaImage(const CudaImage & image);  // This is needed for ROS compliance
   CudaImage & operator=(const CudaImage &) = delete;
-  CudaImage(CudaImage && image);
-  CudaImage & operator=(CudaImage &&);
+  CudaImage(CudaImage && image) = default;
+  CudaImage & operator=(CudaImage &&) = default;
   CudaImage(const sensor_msgs::msg::Image & source);
 
   ~CudaImage();
 
-  CudaAsyncUniquePtr<std::uint8_t[]> data;
-
-private:
-  void initializeCudaStream();
-  void finalizeCudaStream();
-
-  // The reference shared among all instances.
-  static std::shared_ptr<CUstream_st> shared_stream;
-  // Local reference for this instance.
-  std::shared_ptr<CUstream_st> local_stream{nullptr};
-  static std::mutex& get_mutex() {
-    static std::mutex mtx;
-    return mtx;
-  }
+  CudaUniquePtr<std::uint8_t[]> data;
 };
 
 }  // namespace cuda_blackboard

@@ -5,6 +5,8 @@
 
 #include <sensor_msgs/msg/point_cloud2.hpp>
 
+#include <cstdlib>
+
 #include <memory>
 
 #include <mutex>
