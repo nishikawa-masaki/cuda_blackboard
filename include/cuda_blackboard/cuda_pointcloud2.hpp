@@ -5,7 +5,11 @@
 
 #include <sensor_msgs/msg/point_cloud2.hpp>
 
+#include <cstdlib>
+
 #include <memory>
+
+#include <mutex>
 
 namespace cuda_blackboard
 {
@@ -42,7 +46,19 @@ public:
 
   ~CudaPointCloud2();
 
-  CudaUniquePtr<std::uint8_t[]> data;
+  CudaAsyncUniquePtr<std::uint8_t[]> data;
+private:
+  void initializeCudaStream();
+  void finalizeCudaStream();
+
+  // The reference shared among all instances.
+  static std::shared_ptr<CUstream_st> shared_stream;
+  // Local reference for this instance.
+  std::shared_ptr<CUstream_st> local_stream{nullptr};
+  static std::mutex& get_mutex() {
+    static std::mutex mtx;
+    return mtx;
+  }
 };
 
 }  // namespace cuda_blackboard
