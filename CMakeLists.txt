@@ -89,3 +89,5 @@ elseif(${ROS_DISTRO} STREQUAL "galactic")
 elseif(${ROS_DISTRO} STREQUAL "humble")
     add_compile_definitions(ROS_DISTRO_HUMBLE)
 endif()
+
+set(CUDA_NVCC_FLAGS ${CUDA_NVCC_FLAGS} "--default-stream per-thread")
