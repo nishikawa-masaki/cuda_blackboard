@@ -63,11 +63,21 @@ CudaPointCloud2::CudaPointCloud2(const CudaPointCloud2 & pointcloud)
 
   nvtxRangePushA("PointCloud2: DtoD");
   data = make_unique_async<uint8_t[]>(pointcloud.height * pointcloud.width * pointcloud.point_step * sizeof(uint8_t), local_stream.get());
+  cudaError_t error =
   cudaMemcpyAsync(
     data.get(), pointcloud.data.get(),
     pointcloud.height * pointcloud.width * pointcloud.point_step * sizeof(uint8_t),
     cudaMemcpyDeviceToDevice, local_stream.get());
+  if (error != cudaSuccess) {
+      std::cout << "CudaPointCloud2-1: " << "cudaMemcpyAsync: " << cudaGetErrorString(error) << std::endl;
+      exit(-1);
+  }
+  error =
   cudaStreamSynchronize(local_stream.get());
+  if (error != cudaSuccess) {
+      std::cout << "CudaPointCloud2-1: " << "cudaStreamSynchronize: " << cudaGetErrorString(error) << std::endl;
+      exit(-2);
+  }
   nvtxRangePop();
 }
 
@@ -85,10 +95,20 @@ CudaPointCloud2::CudaPointCloud2(const sensor_msgs::msg::PointCloud2 & source)
   is_bigendian = source.is_bigendian;
 
   data = make_unique_async<uint8_t[]>(source.height * source.width * source.point_step * sizeof(uint8_t), local_stream.get());
+  cudaError_t error =
   cudaMemcpyAsync(
     data.get(), source.data.data(), source.height * source.width * source.point_step * sizeof(uint8_t),
     cudaMemcpyHostToDevice, local_stream.get());
+  if (error != cudaSuccess) {
+      std::cout << "CudaPointCloud2-2: " << "cudaMemcpyAsync: " << cudaGetErrorString(error) << std::endl;
+      exit(-3);
+  }
+  error =
   cudaStreamSynchronize(local_stream.get());
+  if (error != cudaSuccess) {
+      std::cout << "CudaPointCloud2-2: " << "cudaStreamSynchronize: " << cudaGetErrorString(error) << std::endl;
+      exit(-4);
+  }
   nvtxRangePop();
 }
 
@@ -116,6 +136,10 @@ void CudaPointCloud2::initializeCudaStream()
         }
       });
     }
+    else {
+      std::cout << "CudaPointCloud2::initializeCudaStream: " << "cudaStreamCreate: " << cudaGetErrorString(result) << std::endl;
+      exit(-5);
+    }
   }
   local_stream = shared_stream;
 }
@@ -125,10 +149,12 @@ void CudaPointCloud2::finalizeCudaStream()
   std::lock_guard<std::mutex> lock(get_mutex());
   local_stream.reset();
 
+/*
   if (shared_stream.use_count() <= 1) {
     // This is the last instance. Delete the final reference to the stream.
     shared_stream.reset();
   }
+*/
 }
 
 std::shared_ptr<CUstream_st> CudaPointCloud2::shared_stream = nullptr;
