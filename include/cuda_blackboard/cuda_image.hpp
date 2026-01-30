@@ -51,7 +51,9 @@ private:
   void finalizeCudaStream();
 
   // The reference shared among all instances.
-  static std::shared_ptr<CUstream_st> shared_stream;
+  // "thread_local" because it is not a good idea to share a CUDA stream among multiple CPU threads.
+  // "thread_local" is implicitly static.
+  static thread_local std::shared_ptr<CUstream_st> shared_stream;
   // Local reference for this instance.
   std::shared_ptr<CUstream_st> local_stream{nullptr};
   static std::mutex& get_mutex() {

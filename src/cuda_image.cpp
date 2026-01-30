@@ -119,7 +119,6 @@ void CudaImage::finalizeCudaStream()
   }
 }
 
-std::shared_ptr<CUstream_st> CudaImage::shared_stream = nullptr;
-
+thread_local std::shared_ptr<CUstream_st> CudaImage::shared_stream = nullptr;
 
 }  // namespace cuda_blackboard
