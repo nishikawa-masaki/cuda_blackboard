@@ -114,6 +114,10 @@ CudaPointCloud2::CudaPointCloud2(const sensor_msgs::msg::PointCloud2 & source)
 
 CudaPointCloud2::~CudaPointCloud2()
 {
+  // The stream must exist when the data is deleted.
+  data.reset();
+  // Make it sure that the memory for the data has been freed.
+  cudaStreamSynchronize(local_stream.get());
   finalizeCudaStream();
 }
 
@@ -122,7 +126,7 @@ void CudaPointCloud2::initializeCudaStream()
   // Assumption:
   // CUDA has been initialized.
 
-  // If this is the first instance, create a CUDA stream and share it with siblings.
+  // If this is the first instance on the CPU thread, create a CUDA stream and share it with siblings.
   std::lock_guard<std::mutex> lock(get_mutex());
   if (shared_stream == nullptr) {
     cudaStream_t stream;
@@ -131,6 +135,7 @@ void CudaPointCloud2::initializeCudaStream()
     if (result == cudaSuccess) {
       // Create shared_ptr with custom deleter.
       shared_stream = std::shared_ptr<CUstream_st>(stream, [](cudaStream_t s) {
+(void)s;
         if (s) {
           cudaStreamDestroy(s);
         }
@@ -149,12 +154,13 @@ void CudaPointCloud2::finalizeCudaStream()
   std::lock_guard<std::mutex> lock(get_mutex());
   local_stream.reset();
 
-/*
-  if (shared_stream.use_count() <= 1) {
+  // Keep the stream until finish of the application
+#if 0
+  if ((shared_stream != nullptr) && (shared_stream.use_count() <= 1)) {
     // This is the last instance. Delete the final reference to the stream.
     shared_stream.reset();
   }
-*/
+#endif  // 0
 }
 
 thread_local std::shared_ptr<CUstream_st> CudaPointCloud2::shared_stream = nullptr;

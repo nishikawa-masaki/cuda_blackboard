@@ -47,8 +47,14 @@ void cuda_check_error(const ::cudaError_t e, F && f, N && n)
 
 struct CudaDeleter
 {
-  void operator()(void * p) const { CUDA_BLACKBOARD_CHECK_CUDA_ERROR(::cudaFree(p)); }
+  void operator()(void * p) const
+  {
+    if (p) {
+      CUDA_BLACKBOARD_CHECK_CUDA_ERROR(::cudaFree(p));
+    }
+  }
 };
+
 template <typename T>
 using CudaUniquePtr = std::unique_ptr<T, CudaDeleter>;
 
@@ -154,8 +160,13 @@ int main() {
 
 struct HostDeleter
 {
-  void operator()(void * p) const { CUDA_BLACKBOARD_CHECK_CUDA_ERROR(::cudaFreeHost(p)); }
+  void operator()(void * p) const {
+    if (p) {
+      CUDA_BLACKBOARD_CHECK_CUDA_ERROR(::cudaFreeHost(p));
+    }
+  }
 };
+
 template <typename T>
 using HostUniquePtr = std::unique_ptr<T, HostDeleter>;
 
