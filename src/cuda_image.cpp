@@ -7,6 +7,8 @@
 
 #include <nvtx3/nvToolsExt.h>
 
+#include <cstring>
+
 namespace cuda_blackboard
 {
 
@@ -73,21 +75,37 @@ CudaImage::CudaImage(const sensor_msgs::msg::Image & source)
   is_bigendian = source.is_bigendian;
 
   nvtxRangePushA("CudaImage: HtoD");
-  data = make_unique_async<uint8_t[]>(source.height * source.step * sizeof(uint8_t), local_stream.get());
-  cudaMemcpyAsync(
-    data.get(), source.data.data(), source.height * source.step * sizeof(uint8_t),
-    cudaMemcpyHostToDevice, local_stream.get());
+  size_t data_size = source.height * source.step * sizeof(uint8_t);
+  data = make_unique_async<uint8_t[]>(data_size, local_stream.get());
+  void * staging = getPinnedStagingBuffer(data_size);
+  cudaError error;
+  if (staging) {
+    nvtxRangePushA("CPU memcpy");
+    std::memcpy(staging, source.data.data(), data_size);
+    nvtxRangePop();
+    nvtxRangePushA("CUDA memcpy");
+    error = cudaMemcpyAsync(
+      data.get(), staging, data_size, cudaMemcpyHostToDevice, local_stream.get());
+    nvtxRangePop();
+  } else {
+    error = cudaMemcpyAsync(
+    data.get(), source.data.data(), data_size, cudaMemcpyHostToDevice, local_stream.get());
+  }
+  nvtxRangePushA("Wait copying");
   cudaStreamSynchronize(local_stream.get());
+  nvtxRangePop();
   nvtxRangePop();
 }
 
 CudaImage::~CudaImage()
 {
+  nvtxRangePushA("CudaImage:: destructor");
   // The stream must exist when the data is deleted.
   data.reset();
   // Make it sure that the memory for the data has been freed.
   cudaStreamSynchronize(local_stream.get());
   finalizeCudaStream();
+  nvtxRangePop();
 }
 
 void CudaImage::initializeCudaStream()
@@ -126,8 +144,30 @@ void CudaImage::finalizeCudaStream()
     shared_stream.reset();
   }
 #endif  // 0
+  // Free the staging buffer!!!
+}
+
+void* CudaImage::getPinnedStagingBuffer(size_t required_size)
+{
+  std::lock_guard<std::mutex> lock(get_mutex());
+  if (pinned_buffer_size < required_size) {
+    if (pinned_buffer) {
+      cudaFreeHost(pinned_buffer);
+    }
+    cudaError_t result;
+    result = cudaMallocHost(&pinned_buffer, required_size);
+    if (result == cudaSuccess) {
+      pinned_buffer_size = required_size;
+    } else {
+      pinned_buffer = nullptr;
+      pinned_buffer_size = 0;
+    }
+  }
+  return pinned_buffer;
 }
 
 thread_local std::shared_ptr<CUstream_st> CudaImage::shared_stream = nullptr;
+thread_local void * CudaImage::pinned_buffer = nullptr;
+thread_local size_t CudaImage::pinned_buffer_size = 0;
 
 }  // namespace cuda_blackboard

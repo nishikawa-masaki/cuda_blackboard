@@ -1,5 +1,4 @@
 
-
 #include "cuda_blackboard/cuda_pointcloud2.hpp"
 
 #include <rclcpp/rclcpp.hpp>
@@ -7,6 +6,8 @@
 #include <cuda_runtime_api.h>
 
 #include <nvtx3/nvToolsExt.h>
+
+#include <cstring>
 
 namespace cuda_blackboard
 {
@@ -94,17 +95,30 @@ CudaPointCloud2::CudaPointCloud2(const sensor_msgs::msg::PointCloud2 & source)
   is_dense = source.is_dense;
   is_bigendian = source.is_bigendian;
 
-  data = make_unique_async<uint8_t[]>(source.height * source.width * source.point_step * sizeof(uint8_t), local_stream.get());
-  cudaError_t error =
-  cudaMemcpyAsync(
-    data.get(), source.data.data(), source.height * source.width * source.point_step * sizeof(uint8_t),
-    cudaMemcpyHostToDevice, local_stream.get());
+  size_t data_size = source.height * source.width * source.point_step * sizeof(uint8_t);
+  data = make_unique_async<uint8_t[]>(data_size, local_stream.get());
+  void * staging = getPinnedStagingBuffer(data_size);
+  cudaError_t error;
+  if (staging) {
+    nvtxRangePushA("CPU memcpy");
+    std::memcpy(staging, source.data.data(), data_size);
+    nvtxRangePop();
+    nvtxRangePushA("CUDA memcpy");
+    error = cudaMemcpyAsync(
+      data.get(), staging, data_size, cudaMemcpyHostToDevice, local_stream.get());
+    nvtxRangePop();
+  } else {
+    error = cudaMemcpyAsync(
+      data.get(), source.data.data(), data_size, cudaMemcpyHostToDevice, local_stream.get());
+  }
   if (error != cudaSuccess) {
       std::cout << "CudaPointCloud2-2: " << "cudaMemcpyAsync: " << cudaGetErrorString(error) << std::endl;
       exit(-3);
   }
+  nvtxRangePushA("Wait copying");
   error =
   cudaStreamSynchronize(local_stream.get());
+  nvtxRangePop();
   if (error != cudaSuccess) {
       std::cout << "CudaPointCloud2-2: " << "cudaStreamSynchronize: " << cudaGetErrorString(error) << std::endl;
       exit(-4);
@@ -114,11 +128,13 @@ CudaPointCloud2::CudaPointCloud2(const sensor_msgs::msg::PointCloud2 & source)
 
 CudaPointCloud2::~CudaPointCloud2()
 {
+  nvtxRangePushA("CudaPointCloud2:: destructor");
   // The stream must exist when the data is deleted.
   data.reset();
   // Make it sure that the memory for the data has been freed.
   cudaStreamSynchronize(local_stream.get());
   finalizeCudaStream();
+  nvtxRangePop();
 }
 
 void CudaPointCloud2::initializeCudaStream()
@@ -163,6 +179,27 @@ void CudaPointCloud2::finalizeCudaStream()
 #endif  // 0
 }
 
+void* CudaPointCloud2::getPinnedStagingBuffer(size_t required_size)
+{
+  std::lock_guard<std::mutex> lock(get_mutex());
+  if (pinned_buffer_size < required_size) {
+    if (pinned_buffer) {
+      cudaFreeHost(pinned_buffer);
+    }
+    cudaError_t result;
+    result = cudaMallocHost(&pinned_buffer, required_size);
+    if (result == cudaSuccess) {
+      pinned_buffer_size = required_size;
+    } else {
+      pinned_buffer = nullptr;
+      pinned_buffer_size = 0;
+    }
+  }
+  return pinned_buffer;
+}
+
 thread_local std::shared_ptr<CUstream_st> CudaPointCloud2::shared_stream = nullptr;
+thread_local void * CudaPointCloud2::pinned_buffer = nullptr;
+thread_local size_t CudaPointCloud2::pinned_buffer_size = 0;
 
 }  // namespace cuda_blackboard

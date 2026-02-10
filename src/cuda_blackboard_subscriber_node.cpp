@@ -33,9 +33,11 @@ public:
       ros_image->step = cuda_msg->step;
       ros_image->is_bigendian = cuda_msg->is_bigendian;
       ros_image->data.resize(cuda_msg->height * ros_image->step);
-      cudaMemcpy(
+      // Just to see if cudaMemcpy() can be removed completely.
+      cudaMemcpyAsync(
         ros_image->data.data(), cuda_msg->data.get(), ros_image->height * ros_image->step,
-        cudaMemcpyDeviceToHost);
+        cudaMemcpyDeviceToHost, cudaStreamPerThread);
+      cudaStreamSynchronize(cudaStreamPerThread);
 
       pub_->publish(std::move(ros_image));
     };

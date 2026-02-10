@@ -49,12 +49,17 @@ public:
 private:
   void initializeCudaStream();
   void finalizeCudaStream();
+  void * getPinnedStagingBuffer(size_t required_size);
 
   // The reference shared among all instances.
   // "thread_local" because it is not a good idea to share a CUDA stream among multiple CPU threads.
   // "thread_local" is implicitly static.
   static thread_local std::shared_ptr<CUstream_st> shared_stream;
-  // Local reference for this instance.
+  // Each CPU thread should have its own staging buffer.
+  // Only 1 GPU stream can use an instance at a time.
+  static thread_local void * pinned_buffer;
+  static thread_local size_t pinned_buffer_size;
+  // Local reference to the stream for this instance.
   std::shared_ptr<CUstream_st> local_stream{nullptr};
   static std::mutex& get_mutex() {
     static std::mutex mtx;
