@@ -27,11 +27,15 @@ struct rclcpp::TypeAdapter<cuda_blackboard::CudaImage, sensor_msgs::msg::Image>
 
     RCLCPP_DEBUG(rclcpp::get_logger("CudaImage"), "Converting to ROS message");
     destination.data.resize(source.height * source.step * sizeof(uint8_t));
-    cudaMemcpy(
+    // Just to see if it is possible to remove cudaMemcpy() completely.
+    cudaMemcpyAsync(
       destination.data.data(), source.data.get(), source.height * source.step * sizeof(uint8_t),
-      cudaMemcpyDeviceToHost);
+      cudaMemcpyDeviceToHost, cudaStreamPerThread);
+    cudaStreamSynchronize(cudaStreamPerThread);
   }
 
+// Not used?
+#if 0
   static void convert_to_custom(const ros_message_type & source, custom_type & destination)
   {
     destination.header = source.header;
@@ -41,12 +45,15 @@ struct rclcpp::TypeAdapter<cuda_blackboard::CudaImage, sensor_msgs::msg::Image>
     destination.step = source.step;
     destination.is_bigendian = source.is_bigendian;
 
-    cudaMalloc(
-      reinterpret_cast<void **>(&destination.data), source.height * source.step * sizeof(uint8_t));
-    cudaMemcpy(
+    // Just to see if it is possible to remove cudaMalloc() and cudaMemcpy() completely.
+    cudaMallocAsync(
+      reinterpret_cast<void **>(&destination.data), source.height * source.step * sizeof(uint8_t), cudaStreamPerThread);
+    cudaMemcpyAsync(
       destination.data.get(), source.data.data(), source.height * source.step * sizeof(uint8_t),
-      cudaMemcpyHostToDevice);
+      cudaMemcpyHostToDevice, cudaStreamPerThread);
+    cudaStreamSynchronize(cudaStreamPerThread);
   }
+#endif  // 0
 };
 
 template <>
@@ -68,11 +75,16 @@ struct rclcpp::TypeAdapter<cuda_blackboard::CudaPointCloud2, sensor_msgs::msg::P
     destination.is_dense = source.is_dense;
 
     destination.data.resize(source.height * source.width * source.point_step);
-    cudaMemcpy(
+    // Just to see if it is possible to remove cudaMemcpy() completely.
+    cudaMemcpyAsync(
       destination.data.data(), source.data.get(),
-      source.height * source.width * source.point_step * sizeof(uint8_t), cudaMemcpyDeviceToHost);
+      source.height * source.width * source.point_step * sizeof(uint8_t),
+      cudaMemcpyDeviceToHost, cudaStreamPerThread);
+    cudaStreamSynchronize(cudaStreamPerThread);
   }
 
+// Not used?
+#if 0
   static void convert_to_custom(const ros_message_type & source, custom_type & destination)
   {
     destination.header = source.header;
@@ -85,13 +97,16 @@ struct rclcpp::TypeAdapter<cuda_blackboard::CudaPointCloud2, sensor_msgs::msg::P
     destination.is_dense = source.is_dense;
 
     RCLCPP_DEBUG(rclcpp::get_logger("CudaPointCloud2"), "Converting from ROS message");
-    cudaMalloc(
+    // Just to see if it is possible to remove cudaMalloc() and cudaMemcpy() completely.
+    cudaMallocAsync(
       reinterpret_cast<void **>(&destination.data),
-      source.height * source.width * source.point_step * sizeof(uint8_t));
-    cudaMemcpy(
+      source.height * source.width * source.point_step * sizeof(uint8_t), cudaStreamPerThread);
+    cudaMemcpyAsync(
       destination.data.get(), source.data.data(),
-      source.height * source.width * source.point_step * sizeof(uint8_t), cudaMemcpyHostToDevice);
+      source.height * source.width * source.point_step * sizeof(uint8_t),
+      cudaMemcpyHostToDevice, cudaStreamPerThread);
   }
+#endif  // 0
 };
 
 RCLCPP_USING_CUSTOM_TYPE_AS_ROS_MESSAGE_TYPE(cuda_blackboard::CudaImage, sensor_msgs::msg::Image);

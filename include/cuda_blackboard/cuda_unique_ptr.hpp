@@ -64,7 +64,8 @@ typename std::enable_if_t<std::is_array<T>::value, CudaUniquePtr<T>> make_unique
 {
   using U = typename std::remove_extent_t<T>;
   U * p;
-  CUDA_BLACKBOARD_CHECK_CUDA_ERROR(::cudaMalloc(reinterpret_cast<void **>(&p), sizeof(U) * n));
+  CUDA_BLACKBOARD_CHECK_CUDA_ERROR(::cudaMallocAsync(reinterpret_cast<void **>(&p), sizeof(U) * n, cudaStreamPerThread));
+  CUDA_BLACKBOARD_CHECK_CUDA_ERROR(::cudaStreamSynchronize(cudaStreamPerThread));
   return CudaUniquePtr<T>{p};
 }
 
@@ -72,7 +73,8 @@ template <typename T>
 CudaUniquePtr<T> make_unique()
 {
   T * p;
-  CUDA_BLACKBOARD_CHECK_CUDA_ERROR(::cudaMalloc(reinterpret_cast<void **>(&p), sizeof(T)));
+  CUDA_BLACKBOARD_CHECK_CUDA_ERROR(::cudaMallocAsync(reinterpret_cast<void **>(&p), sizeof(T), cudaStreamPerThread));
+  CUDA_BLACKBOARD_CHECK_CUDA_ERROR(::cudaStreamSynchronize(cudaStreamPerThread));
   return CudaUniquePtr<T>{p};
 }
 
