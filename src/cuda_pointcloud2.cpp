@@ -73,6 +73,8 @@ CudaPointCloud2::CudaPointCloud2(const CudaPointCloud2 & pointcloud)
       std::cout << "CudaPointCloud2-1: " << "cudaMemcpyAsync: " << cudaGetErrorString(error) << std::endl;
       exit(-1);
   }
+  // For safety, the stream is synchronized here.
+  // It might be possible to remove this.
   error =
   cudaStreamSynchronize(local_stream.get());
   if (error != cudaSuccess) {
@@ -116,6 +118,9 @@ CudaPointCloud2::CudaPointCloud2(const sensor_msgs::msg::PointCloud2 & source)
       exit(-3);
   }
   nvtxRangePushA("Wait copying");
+
+  // For safety, the stream is synchronized here.
+  // It might be possible to remove this.
   error =
   cudaStreamSynchronize(local_stream.get());
   nvtxRangePop();

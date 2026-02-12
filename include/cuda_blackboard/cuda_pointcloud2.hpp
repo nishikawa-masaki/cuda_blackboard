@@ -44,6 +44,8 @@ public:
 
   ~CudaPointCloud2();
 
+  const std::shared_ptr<CUstream_st> getStream() const { return local_stream; }
+
   CudaAsyncUniquePtr<std::uint8_t[]> data;
 private:
   void initializeCudaStream();
